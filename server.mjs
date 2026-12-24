@@ -181,7 +181,7 @@ async function handle({ id, method, params }) {
       return {
         protocolVersion: params?.protocolVersion ?? '2025-06-18',
         capabilities: { tools: {} },
-        serverInfo: { name: 'agent-coach', version: '0.1.1' },
+        serverInfo: { name: 'agent-coach', version: '0.2.0' },
       };
     case 'ping':
       return {};

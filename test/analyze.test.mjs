@@ -254,7 +254,7 @@ test('standard_violation: finding names the failed checks and targets the asset'
 });
 
 test('COACH1-S8 findings: the best of each present type leads in type order, then the rest by type', () => {
-  const ORDER = ['follow_up', 'repeated_prompt', 'costly_asset', 'memory_promotion', 'standard_violation', 'overlapping_assets', 'unused_asset'];
+  const ORDER = ['follow_up', 'repeated_prompt', 'costly_asset', 'memory_promotion', 'outdated_model', 'standard_violation', 'overlapping_assets', 'unused_asset'];
   const types = run({ audits: [audit('linear-comment', [check('trigger', 'major')])] }).findings.map((f) => f.type);
   assert.ok(types.every((t) => ORDER.includes(t)), 'unknown finding type');
   const present = ORDER.filter((t) => types.includes(t));
@@ -341,6 +341,27 @@ test('cost.byAgent and cost.bySkill rows expose priced runs/uses next to the tot
   const heavy = bySkill.find((s) => s.name === 'heavy');
   assert.deepEqual({ runs: pricey.runs, priced: pricey.priced }, { runs: 5, priced: 3 });
   assert.deepEqual({ uses: heavy.uses, priced: heavy.priced }, { uses: 5, priced: 3 });
+});
+
+const byRunModel = (name, model, costs) => runs(name, costs).map((ev) => ({ ...ev, sessionId: `${ev.sessionId}-${model}`, model }));
+
+test('cost.byAgent splits priced runs by model, most runs first; unpriced runs are not counted', () => {
+  const evs = [...byRunModel('a', 'claude-opus-5-5', [4, 2]), ...byRunModel('a', 'claude-opus-5-6[1m]', [1, 1, 1, null])];
+  const { byAgent, byModel } = analyze(evs, [], { sinceMs, nowMs }).cost;
+  assert.deepEqual(byAgent[0].byModel, [
+    { model: 'claude-opus-5-6', samples: 3, costUsd: 3, perUse: 1 },
+    { model: 'claude-opus-5-5', samples: 2, costUsd: 6, perUse: 3 },
+  ]);
+  assert.deepEqual(byModel.map((m) => m.model), ['claude-opus-5-5', 'claude-opus-5-6']);
+});
+
+test('costly_asset compares with the median of the same model, and with the overall one below 10 runs', () => {
+  // Opus runs cost $10 and haiku runs $0.25, so against one overall median every opus agent looked costly.
+  const evs = [...byRunModel('normal', 'claude-opus-5-5', Array(10).fill(10)), ...byRunModel('small', 'claude-haiku-4-5', Array(30).fill(0.25))];
+  const costly = (events) => analyze(events, [], { sinceMs, nowMs }).findings.filter((f) => f.type === 'costly_asset');
+  assert.deepEqual(costly(evs), []);
+  const [f] = costly(evs.slice(1)); // 9 opus runs: too few for their own median
+  assert.deepEqual([f.trigger.name, f.baseline, f.byModel], ['normal', 0.25, [{ model: 'claude-opus-5-5', samples: 9, costUsd: 90, perUse: 10 }]]);
 });
 
 test('impact costPerUse: samples are priced runs after the decision; unpriced runs do not dilute the cost', () => {
@@ -555,6 +576,30 @@ test('COACH1-S11 diverged copies at the same path of one repo: one finding per t
   assert.equal(byType(r, 'overlapping_assets').length, 1);
   const ids = r.findings.map((f) => f.id);
   assert.equal(new Set(ids).size, ids.length, `duplicate ids: ${ids.join(', ')}`);
+});
+
+const hit = (model, newest, line = 5) => ({ line, text: model, model, newest });
+const outdatedRun = (outdated, decisions = {}) =>
+  byType(analyze([], outdated.map((o) => o.asset), { minCount: 3, sinceMs, nowMs, decisions, outdated }), 'outdated_model');
+
+test('outdated_model: a dismissed pin stays hidden until a newer model is in use', () => {
+  const asset = { ...projCopy('agent', 'oc-reviewer', '/h'), origin: 'claude' };
+  const on = (newest) => [{ asset, hits: [hit('claude-opus-5-5', newest)] }];
+  const [f] = outdatedRun(on('claude-opus-5-6'));
+  assert.equal(f.title, 'Outdated model: agent "oc-reviewer" names claude-opus-5-5; you now use claude-opus-5-6');
+  assert.deepEqual(f.examples.map((e) => e.text), ['line 5: claude-opus-5-5 (now claude-opus-5-6)']);
+  const decisions = { [f.id]: { status: 'dismissed', decidedAt: nowMs - 1 } };
+  assert.deepEqual(outdatedRun(on('claude-opus-5-6'), decisions), []);
+  const [again] = outdatedRun(on('claude-opus-5-7'), decisions);
+  assert.notEqual(again.id, f.id);
+});
+
+test('outdated_model: copies of one project file share a finding; identical copies are not listed again', () => {
+  const app = projCopy('agent', 'rev', '/w/app', { hash: 'h1', mtimeMs: Date.parse('2021-01-01'), repo: REPO });
+  const lib = projCopy('agent', 'rev', '/w/lib', { hash: 'h2', repo: REPO });
+  const same = projCopy('agent', 'rev', '/w/same', { hash: 'h1', repo: REPO });
+  const found = outdatedRun([lib, app, same].map((asset) => ({ asset, hits: [hit('claude-opus-5-5', 'claude-opus-5-6')] })));
+  assert.deepEqual(found.map((f) => [f.target.path, f.count, f.examples.at(-1).text]), [[app.path, 1, `also in ${lib.path}`]]);
 });
 
 test('COACH1-S11 the same project path in different repos gives separate findings', () => {

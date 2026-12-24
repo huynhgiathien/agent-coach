@@ -230,6 +230,46 @@ test('COACH1-S8 standards, overlap and unused findings lead the list and survive
   }
 });
 
+// ---- outdated_model ----
+
+const FAKE_TOKEN = 'zq81-fake-advisor-credential';
+const usageRuns = (model, from) =>
+  Array.from({ length: 20 }, (_, i) => ({ type: 'message', timestamp: new Date(from + i * 1000).toISOString(), message: {
+    role: 'assistant', content: [{ type: 'text', text: 'ok' }], model, timestamp: from + i * 1000,
+    usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, cost: { total: 0.01 } },
+  } }));
+
+test('outdated_model: a config pin is reported by model name only; the rest of its line never leaves the file', async () => {
+  const h = tmpCoachHome();
+  const start = Date.parse('2026-10-01T10:00:00Z');
+  const session = path.join(h, '.omp/agent/sessions/-p/2026-10-01T10-00-00-000Z_omp-m.jsonl');
+  fs.mkdirSync(path.dirname(session), { recursive: true });
+  const lines = [
+    { type: 'session', version: 3, id: 'omp-m', timestamp: new Date(start).toISOString(), cwd: '/p' },
+    ...usageRuns('claude-opus-5-5', start),
+    ...usageRuns('claude-opus-5-6', start + 3_600_000),
+  ];
+  fs.writeFileSync(session, `${lines.map((l) => JSON.stringify(l)).join('\n')}\n`);
+  const config = path.join(h, '.omp/agent/config.yml');
+  fs.writeFileSync(config, `theme: dark\nadvisor: anthropic/claude-opus-5-5 # ${FAKE_TOKEN}\n`);
+  const saved = process.env.AGENT_COACH_HOME;
+  const state = tmpCoachHome();
+  process.env.AGENT_COACH_HOME = state;
+  try {
+    const d = await buildDigest({ home: h, sinceDays, nowMs, sources: ['omp'] });
+    const [f] = d.findings.filter((x) => x.type === 'outdated_model');
+    assert.equal(f.title, 'Outdated model: config "config.yml (omp)" names claude-opus-5-5; you now use claude-opus-5-6');
+    assert.equal(f.target.path, config);
+    const md = renderMarkdown(d);
+    assert.ok(md.includes('- evidence: 1 mention\n'), md);
+    assert.ok(md.includes('- mentions:\n  - line 2: claude-opus-5-5 (now claude-opus-5-6)'), md);
+    assert.equal(fs.readFileSync(path.join(state, 'last-digest.json'), 'utf8').includes(FAKE_TOKEN), false);
+    assert.equal(JSON.stringify(d).includes(FAKE_TOKEN), false);
+  } finally {
+    process.env.AGENT_COACH_HOME = saved;
+  }
+});
+
 test('COACH1-S11 digest.standards audits one of two identical project copies', async () => {
   const h = tmpCoachHome();
   const one = writeAsset(path.join(h, 'work', 'one'), '.claude/skills/fmt/SKILL.md', { name: 'fmt', description: 'Format code' });

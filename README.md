@@ -9,7 +9,8 @@ and finds:
   right after the `linear-comment` skill);
 - unused or overlapping skills, agents, commands and memories (unused: no use in the window and not
   modified in the last 30 days);
-- costly skills and agents, with their prompt-cache hit rates;
+- costly skills and agents, with their prompt-cache hit rates and cost per use on each model;
+- skills, agents, commands, context files and CLI settings that name an older Claude model than the one you use;
 - memories that should become a skill step or an AGENTS.md/CLAUDE.md rule;
 - skills, agents and commands that fail the skill standards (see [Standards](#standards));
 - whether the changes you accepted earlier actually helped.
@@ -193,6 +194,8 @@ Everything is read-only, except the plugin's own state in `~/.agent-coach`.
   `list_assets` uses the directories of the last digest.
 - **Context files**: `~/.claude/CLAUDE.md`, `~/.omp/agent/AGENTS.md`, `~/.codex/AGENTS.md`,
   `~/.cursor/rules/*.mdc`.
+- **CLI settings**: `~/.omp/agent/config.yml` and `~/.claude/settings.json`, only to find names of older
+  Claude models. Only the matched model name and its line number are kept, never the rest of the line.
 - **Memories**: Claude Code project memories in `~/.claude/projects/<project>/memory/*.md` (the
   `MEMORY.md` index is kept in sync when a memory is merged or trashed), and omp memories in
   `~/.omp/agent/memories/<project>/` (`learned.md` is editable; `MEMORY.md` and `memory_summary.md`
@@ -213,7 +216,24 @@ Every money figure carries the basis of its source, in markdown and in the dashb
 | cursor | `unpriced` | tokens only; never converted into dollars |
 
 Cost per run or per use (agent and skill tables, `costly_asset` findings, `costPerUse` impact) counts only
-the runs and uses that have a priced usage event; tokens-only runs are never counted as $0.
+the runs and uses that have a priced usage event; tokens-only runs are never counted as $0. The agent and
+skill tables also give the cost per use on the three most used models. A `costly_asset` finding compares the
+cost per use with the median of the same models; a model with fewer than 10 runs or uses is compared with
+the overall median.
+
+### Model changes
+
+Agent Coach has no list of released models: the newest model is the highest version of a Claude family
+(Opus, Sonnet, …) with at least 20 usage events in your own history. Other models get cost splits and impact
+rows, but have no order, so they are never called outdated.
+
+- When a family moved to a newer version in the window, the digest shows
+  `Model change: <older> → <newer> (first used <date>)`.
+- A follow-up or repeated prompt that happened only on older models is labelled
+  `not seen on <newer> yet (0 of N triggers)`, since it may be a habit of the older model.
+- An editable skill, agent, command, context file or CLI settings file that names an older model becomes an
+  `outdated_model` finding. Aliases such as `opus` or `inherit` never do. A dismissed one stays dismissed
+  until you use a newer model.
 
 ## Dashboard
 
@@ -293,14 +313,22 @@ baseline: the follow-up `rate` for `follow_up`, prompts `perWeek` for `repeated_
 for `costly_asset`. Each later digest measures the same metric on the events since the decision (or since
 the start of the digest window, when the decision is older) and gives a verdict. Recording a decision again
 keeps the stored baseline when the finding is no longer in the digest, and a finding that reappears after
-an accepted change counts only what happened after that decision. Verdicts:
+an accepted change counts only what happened after that decision.
 
-- `insufficient_data` with fewer than `min_count` (default 3) samples, or fewer than 7 days for `perWeek`;
+Before and after are compared on one model, named in the `model` column, so a switch to a cheaper or better
+model does not look like the effect of your change. For decisions recorded before version 0.2.0 the earlier
+model is taken from the history before the decision; when it is not known, the overall numbers are compared
+and the model is `unknown`. Verdicts:
+
+- `insufficient_data` with fewer than `min_count` (default 3) samples, or fewer than 7 days for `perWeek`; the
+  markdown digest only counts these decisions, while the JSON and the dashboard list them;
+- `model_changed` when the uses before and after ran mostly on different models and no model has enough on
+  both sides;
 - `improved` when after ≤ 0.7 × before;
 - `worse` when after ≥ 1.1 × before;
 - `no_change` otherwise.
 
-`improve-workflow` proposes a different change for `worse` and `no_change` rows.
+`improve-workflow` proposes a different change for `worse` and `no_change` rows, and none for `model_changed`.
 
 **3. This repository.** Both bundled skills pass `agent-coach check` with no failed check. Money figures
 carry their basis; token counts are never priced. No cache is used: a full scan is fast enough (below),

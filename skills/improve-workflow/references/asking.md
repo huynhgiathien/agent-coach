@@ -5,8 +5,10 @@ Every question improve-workflow asks follows these steps. Nothing is applied wit
 1. **Render the full numbered proposal list in chat before every question.** Pickers cannot show diffs, so
    the list (with its `<details>` diffs) is what the user decides from.
 2. **Use the first native question tool present in your tool list:**
-   - **omp `ask`**: `{ questions: [{ id, question, options: [{ label, description }], multi: true }] }`, all
-     options in one question.
+   - **omp `ask`**: `{ html }` with one `<form>`. Use one `<fieldset>` with a `<legend>` per question, and one
+     `<label><input type="checkbox" name="apply" value="<n>"> <label text></label>` per proposal
+     (`name="dismiss"` for the dismiss question). Never add `checked`: preselected values are submitted when
+     the user does not answer. If the tool's own schema differs, follow the schema.
    - **Claude Code `AskUserQuestion`**: `{ questions: [{ question, header, multiSelect: true, options: [{ label, description }] }] }`.
      - Limits: each question takes 2–4 options and one call takes at most 4 questions.
      - Split the proposals into consecutive chunks of 4, one question per chunk, with header `Apply 1–4`,
