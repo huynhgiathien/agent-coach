@@ -11,7 +11,8 @@ Use the plugin's MCP tools `usage_digest`, `workspace_scan`, `finding_examples`,
 Propose first; write nothing until the user selects changes.
 
 1. Read `references/asking.md` now; every question in this skill follows it. Read
-   `references/change-recipes.md` before step 4.
+   `references/change-recipes.md` before step 4. Read `references/model-changes.md` too when the digest shows
+   any of the signals listed at its top.
 2. Call `usage_digest` with `since_days` set to the first argument (default 90). If a skill, agent or
    command name is given, also pass it as `name`; the digest then lists only the findings whose trigger or
    target has that name. Keep only the impact rows whose title contains that name.
@@ -22,15 +23,20 @@ Propose first; write nothing until the user selects changes.
    picks them; repo-level skills are only shown as patches.
 3. Impact first. For each `## Impact of accepted changes` row with verdict `worse` or `no_change`, add a
    `revise` proposal for the same target that changes it differently. Cite before → after and the samples.
-   Mention each `improved` row in one line.
+   Mention each `improved` row in one line. For `model_changed`, propose nothing: the before and after ran on
+   different models. Say so in one line and name both models.
 4. Pick the top 10 findings or fewer.
    - Discard noise first: findings whose examples are not prompts the user typed (pasted logs, agent or
      teammate messages, one-off chat).
    - Merge findings that mean the same thing; for example, a `follow_up` and a `repeated_prompt` for
      "shorter version" become one proposal.
+   - A finding labelled `not seen on <model> yet` may be a habit of the older model. If it is about the
+     model's own style (length, detail, tone, asking for approval), do not propose it; list it in one line
+     under "Waiting for data on <model>". If it is a fact or preference of the user (who to mention, which
+     steps to run), propose it as usual.
    - After discarding and merging, keep filling up to 10 proposals from the remaining sections in digest
-     order: costly assets, memory promotion, skill standards, overlapping assets, unused assets. Stop early
-     only when no findings are left.
+     order: costly assets, memory promotion, outdated models, skill standards, overlapping assets, unused
+     assets. Stop early only when no findings are left.
    - The markdown shows only part of a long digest (it ends with "N findings omitted"). For findings beyond
      it, call `usage_digest` with `format: json` or `finding_examples` with the finding id.
    - Call `finding_examples` whenever 3 examples do not make the intent clear.

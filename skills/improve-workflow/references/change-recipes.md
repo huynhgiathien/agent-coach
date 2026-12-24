@@ -30,7 +30,8 @@ Read the target file before proposing. Every proposal names absolute paths and s
 - **`costly_asset`**:
   - Agent: propose a cheaper `model:` in its frontmatter, a narrower `tools:` list, or a shorter body. A low
     cache hit rate or a high cache-write share means each run re-writes the prompt cache, so propose reusing
-    one agent over spawning new ones.
+    one agent over spawning new ones. Compare models only through the by-model split, and say how many uses
+    each number covers. Fewer than 10 uses on a model is too few to recommend it.
   - Skill: propose moving rarely needed detail out of `SKILL.md` into a `references/<topic>.md` file that the
     skill reads only when needed.
   - Quote the cost numbers with their basis label (`recorded`, `allocated`). Never quote `unpriced` token
@@ -41,6 +42,17 @@ Read the target file before proposing. Every proposal names absolute paths and s
   2. Move each promoted memory file to `<memory dir>/.trash/<file>`.
   3. Delete its line from that project's `MEMORY.md` index. Index lines look like `- [Title](file.md) — …`;
      match on `(file.md)`.
+- **`outdated_model`**:
+  - Read the file and decide whether the pin is deliberate: a comment explains it, it mirrors another system
+    (for example a CI review bot), or several agents use different models on purpose. If so, say what it
+    mirrors and ask before proposing a change.
+  - Otherwise prefer a value that does not go stale: `model: inherit`, or an alias the CLI accepts (Claude
+    Code: `opus`, `sonnet`). Use an exact id only when the user wants a fixed version.
+  - Change every file that names the pin together (agent, its omp variants, the skill table that lists them)
+    in one proposal.
+  - A mention that records history ("since Opus 4.8 …") is not a pin; suggest dismissing it.
+  - Treat `effort` as described in `model-changes.md`.
+  - `check_asset` does not apply to `config` targets; re-read the changed line instead.
 - **`overlapping_assets` of kind memory**: merge the content into the newer file, trash the older one, and fix
   the `MEMORY.md` index line.
 - **`standard_violation`**: fix each failed check:
@@ -55,7 +67,7 @@ Read the target file before proposing. Every proposal names absolute paths and s
   - `claims` → replace with a measured number plus its method, or delete;
   - `tools` → add a least-privilege `tools:` list based on what the agent body actually uses.
 - **Impact `worse` / `no_change`** (`revise`): propose a different change on the same target. Cite
-  before → after. Never re-apply the same diff.
+  before → after. Never re-apply the same diff. Never build a `revise` proposal from a `model_changed` row.
 
 Verify each recipe's result with `check_asset` (skills, agents, commands) before reporting it done.
 
